@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DraftBoard — Fearless Draft BP Organizer + Macro Scouting</title>
+<meta name="description" content="Plan a best-of-five Fearless Draft and scout opponent macro tendencies with sample-size-aware insights. Static, offline, synthetic demo data.">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%230b1220'/><rect x='14' y='22' width='30' height='56' rx='6' fill='%233b82f6'/><rect x='56' y='22' width='30' height='56' rx='6' fill='%23ef4444'/></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><span class="lb"></span><span class="lr"></span></div>
+    <div>
+      <h1>DraftBoard</h1>
+      <p>Fearless Draft BP organizer + macro scouting board</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="badge badge-synth" title="All teams and matches are fictional, generated locally from a fixed seed">Synthetic demo data</span>
+    <button id="btn-demo" class="btn btn-primary">▶ Load demo series</button>
+    <button id="btn-export" class="btn">Export JSON</button>
+    <label class="btn" for="file-import">Import</label>
+    <input id="file-import" type="file" accept="application/json" hidden>
+    <button id="btn-reset" class="btn btn-danger-ghost">Reset</button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ SCOUTING CONTROLS ============ -->
+  <section class="panel controls" aria-label="Scouting controls">
+    <div class="ctl">
+      <label for="sel-team">Scout opponent</label>
+      <select id="sel-team"></select>
+    </div>
+    <div class="ctl">
+      <label for="sel-patch">Patch</label>
+      <select id="sel-patch"><option value="all">All patches</option></select>
+    </div>
+    <div class="ctl">
+      <label for="sel-side">Side</label>
+      <select id="sel-side">
+        <option value="all">Both sides</option><option value="blue">Blue only</option><option value="red">Red only</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <label for="sel-window">Window</label>
+      <select id="sel-window">
+        <option value="all">Full sample</option><option value="40">Last 40 games</option>
+        <option value="20">Last 20 games</option><option value="10">Last 10 games</option>
+      </select>
+    </div>
+    <div class="ctl ctl-grow">
+      <label>Sample</label>
+      <div id="sample-summary" class="sample-summary">—</div>
+    </div>
+    <p class="honesty">Every rate shows its <strong>n</strong>. Estimates are shrunk toward the league baseline and
+      ranked with a small-sample discount — a 4/5 streak never outranks a 60/96 tendency.</p>
+  </section>
+
+  <div class="grid-main">
+    <!-- ============ DRAFT BOARD ============ -->
+    <section class="panel draft" aria-label="Fearless draft board">
+      <div class="panel-head">
+        <h2>🗂 Fearless Draft — Best of 5</h2>
+        <div class="game-tabs" id="game-tabs" role="tablist"></div>
+      </div>
+
+      <div class="teams-row">
+        <div class="team-name blue"><input id="name-blue" value="Our Team" aria-label="Blue team name"><span>BLUE</span></div>
+        <div class="turn" id="turn-indicator">—</div>
+        <div class="team-name red"><span>RED</span><input id="name-red" value="Opponent" aria-label="Red team name"></div>
+      </div>
+
+      <div class="board">
+        <div class="side-col" id="col-blue"></div>
+        <div class="board-mid">
+          <div class="mid-card" id="comp-card"></div>
+          <div class="mid-actions">
+            <button id="btn-undo" class="btn btn-sm">↩ Undo</button>
+            <button id="btn-clear-game" class="btn btn-sm">Clear game</button>
+            <button id="btn-autofill" class="btn btn-sm">Auto-fill game</button>
+            <button id="btn-copy" class="btn btn-sm">Copy summary</button>
+          </div>
+          <div class="locked-box">
+            <h3>🔒 Fearless-locked for this game</h3>
+            <div id="locked-list" class="locked-list"><span class="muted">Nothing locked yet — picks from earlier games lock here.</span></div>
+          </div>
+          <div class="rec-box">
+            <h3>🎯 Suggested bans vs <span id="rec-team">—</span></h3>
+            <div id="rec-bans"></div>
+            <p class="muted small">Ranked by opponent pick frequency × win rate, shrunk toward 50%. n = games picked.</p>
+          </div>
+        </div>
+        <div class="side-col" id="col-red"></div>
+      </div>
+
+      <div class="pool-head">
+        <h3>Champion pool <span class="muted" id="pool-count"></span></h3>
+        <input id="pool-search" type="search" placeholder="Search champion or tag… (e.g. engage)" aria-label="Search champions">
+        <div class="role-filters" id="role-filters"></div>
+      </div>
+      <div id="pool" class="pool" aria-label="Champion pool"></div>
+      <p class="muted small" id="pool-hint">Click a champion to place it in the highlighted slot. Locked / used champions are disabled with the reason on hover.</p>
+    </section>
+
+    <!-- ============ SCOUTING ============ -->
+    <aside class="scout-col">
+      <section class="panel" aria-label="Top insights">
+        <div class="panel-head"><h2>📡 Top macro insights</h2><span class="muted small" id="insight-n"></span></div>
+        <div id="insights"></div>
+      </section>
+
+      <section class="panel" aria-label="Macro profile">
+        <div class="panel-head"><h2>🧭 Macro profile</h2><span class="muted small">vs league baseline</span></div>
+        <div id="macro"></div>
+      </section>
+
+      <section class="panel" aria-label="Champion tendencies">
+        <div class="panel-head"><h2>♟ Comfort picks by role</h2><span class="muted small">pick rate · win rate · n</span></div>
+        <div id="comfort"></div>
+      </section>
+    </aside>
+  </div>
+
+  <section class="panel how" aria-label="How to read this board">
+    <h2>How to read this board</h2>
+    <div class="how-grid">
+      <div><strong>Fearless rule.</strong> A champion picked in Game 1–4 is locked for both teams in every later game (bans don't lock). The board enforces it and lists what's locked before you draft.</div>
+      <div><strong>n is the headline.</strong> “71% first drake” means little at n=7 and a lot at n=96. Bars show the Wilson 95% interval; the dot is the shrunk estimate used for ranking.</div>
+      <div><strong>Synthetic by design.</strong> Six fictional teams, 576 generated matches, fixed seed — identical on every load, works fully offline. Swap <code>js/data.js</code> for real exports later; the stats layer doesn't care.</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  DraftBoard is an unofficial fan-made planning tool. Not affiliated with or endorsed by Riot Games.
+  League of Legends champion names are used nominatively. All scouting data on this page is fictional.
+  · <span id="foot-meta"></span>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/logic.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
